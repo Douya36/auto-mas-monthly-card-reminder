@@ -1,0 +1,27 @@
+@scope (.mas-plugin-root[data-plugin-id='monthly_card_reminder']) {
+  .mcr-page {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .mcr-settings-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .mcr-game-table {
+    margin-top: 8px;
+  }
+
+  .mcr-card-note {
+    color: var(--ant-color-text-secondary);
+  }
+
+  .mcr-form-hint {
+    color: var(--ant-color-text-secondary);
+    font-size: 12px;
+    margin-top: 4px;
+  }
+}

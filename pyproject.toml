@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "auto-mas-monthly-card-reminder"
+version = "0.1.0"
+description = "AUTO-MAS 月卡到期提醒插件：登记游戏月卡，到期前三天按全局通知渠道提醒"
+readme = { file = "README.md", content-type = "text/markdown" }
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "悠闲小子" }, { name = "逗芽" }]
+keywords = [
+  "auto-mas-plugin",
+  "auto-mas-id:monthly_card_reminder",
+]
+dependencies = ["auto_mas_core>=5.10.0b1,<5.11"]
+
+[project.urls]
+Homepage = "https://github.com/Douya36/auto-mas-monthly-card-reminder"
+Repository = "https://github.com/Douya36/auto-mas-monthly-card-reminder"
+Issues = "https://github.com/Douya36/auto-mas-monthly-card-reminder/issues"
+Changelog = "https://github.com/Douya36/auto-mas-monthly-card-reminder/blob/main/CHANGELOG.md"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["monthly_card_reminder", "monthly_card_reminder.*"]
+
+[tool.setuptools.package-data]
+monthly_card_reminder = ["ui/*.json", "ui/*.js", "ui/*.css", "i18n/*.json"]
