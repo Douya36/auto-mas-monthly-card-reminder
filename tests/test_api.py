@@ -13,6 +13,7 @@ import pytest
 from auto_mas_core import config_manager
 from auto_mas_core.notify import DispatchResult, Notify
 from auto_mas_core.utils import UTC8
+from monthly_card_reminder import upsert_monthly_card
 from monthly_card_reminder.config import MonthlyCardConfig
 from monthly_card_reminder.plugin import MonthlyCardReminderPlugin
 from starlette.requests import Request
@@ -238,3 +239,42 @@ def test_route_declarations_match_gateway_contract():
         ("/check-now", ("POST",)),
         ("/test-notification", ("POST",)),
     }
+
+
+@pytest.mark.asyncio
+async def test_upsert_card_creates_and_overwrites_by_game_and_user(tmp_path):
+    plugin = await _plugin(tmp_path)
+    await plugin.on_enable()
+    try:
+        # 1. 首次写入：自动新建游戏和月卡
+        uid1 = await upsert_monthly_card(
+            game="明日方舟", user="逗芽", days=15, note="官服"
+        )
+        state = await _call(plugin.state)
+        assert len(state["data"]["games"]) == 1
+        assert state["data"]["games"][0]["name"] == "明日方舟"
+        assert len(state["data"]["games"][0]["cards"]) == 1
+        card1 = state["data"]["games"][0]["cards"][0]
+        assert card1["uid"] == str(uid1)
+        assert card1["days"] == 15
+        assert card1["note"] == "官服"
+
+        # 2. 同游戏 + 同账号再次写入：覆盖更新剩余天数和备注，不新增记录
+        uid2 = await upsert_monthly_card(
+            game="明日方舟", user="逗芽", days=2, note="续费提醒"
+        )
+        assert uid2 == uid1
+        state = await _call(plugin.state)
+        assert len(state["data"]["games"][0]["cards"]) == 1
+        card2 = state["data"]["games"][0]["cards"][0]
+        assert card2["days"] == 2
+        assert card2["note"] == "续费提醒"
+        assert card2["status"] == "reminding"
+
+        # 3. 同游戏 + 不同账号：在同一游戏下新增一条
+        uid3 = await upsert_monthly_card(game="明日方舟", user="小号", days=30)
+        assert uid3 != uid1
+        state = await _call(plugin.state)
+        assert len(state["data"]["games"][0]["cards"]) == 2
+    finally:
+        await plugin.on_disable()

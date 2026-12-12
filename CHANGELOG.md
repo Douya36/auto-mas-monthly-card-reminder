@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.2] - 2026-12-12
+
+### Added
+
+- 预留跨插件 Python 写入接口 `upsert_monthly_card(game, user, days, note="")`（同时通过 `provides_services = {"upsert_card": "upsert_card"}` 暴露），支持其他插件按「游戏 + 账号」覆盖更新或自动新建月卡记录。
+
+### Changed
+
+- 恢复面板绑定为「工具」页（`surface: "tools"`），与 `0.1.0` 原计划保持一致。
+
 ## [0.1.1] - 2026-12-11
 
 ### Changed

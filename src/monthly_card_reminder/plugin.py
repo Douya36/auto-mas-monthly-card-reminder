@@ -2,13 +2,14 @@
 
 import asyncio
 from datetime import date, datetime
+from uuid import UUID
 
 from auto_mas_core import BasePlugin, config_manager
 from auto_mas_core.notify import Notify, NotifyPayload
 from auto_mas_core.utils import UTC8, get_logger
 
 from .api import MonthlyCardApi
-from .config import NEVER_NOTIFIED, CardEntry, MonthlyCardConfig
+from .config import NEVER_NOTIFIED, CardEntry, GameEntry, MonthlyCardConfig
 from .reminder import (
     RETRY_INTERVAL_SECONDS,
     CheckOutcome,
@@ -31,6 +32,9 @@ class MonthlyCardReminderPlugin(MonthlyCardApi, BasePlugin):
 
     config_class = MonthlyCardConfig
     config: MonthlyCardConfig
+    provides_services = {"upsert_card": "upsert_card"}
+
+    _active_instance: "MonthlyCardReminderPlugin | None" = None
 
     def __init__(self, config=None, record=None) -> None:
         super().__init__(config=config, record=record)
@@ -40,6 +44,7 @@ class MonthlyCardReminderPlugin(MonthlyCardApi, BasePlugin):
 
     async def on_enable(self) -> None:
         """排定首次检查；今日点已过则立即补发。"""
+        MonthlyCardReminderPlugin._active_instance = self
         self._active = True
         delay = initial_check_delay(
             datetime.now(tz=UTC8), self.config.Settings.NotifyTime.time()
@@ -49,10 +54,14 @@ class MonthlyCardReminderPlugin(MonthlyCardApi, BasePlugin):
 
     async def on_disable(self) -> None:
         """取消待执行定时器；在途检查任务由宿主任务组回收。"""
+        if MonthlyCardReminderPlugin._active_instance is self:
+            MonthlyCardReminderPlugin._active_instance = None
         self._active = False
         self._cancel_timer()
 
     async def on_teardown(self) -> None:
+        if MonthlyCardReminderPlugin._active_instance is self:
+            MonthlyCardReminderPlugin._active_instance = None
         self._active = False
         self._cancel_timer()
 
@@ -164,5 +173,74 @@ class MonthlyCardReminderPlugin(MonthlyCardApi, BasePlugin):
                     )
         return due
 
+    async def upsert_card(
+        self, game: str, user: str, days: int, note: str = ""
+    ) -> UUID:
+        """供其他插件写入或更新月卡信息（按游戏名 + 账号名匹配，命中则覆盖更新，否则自动新建）。"""
+        game_name = game.strip()
+        user_name = user.strip()
+        if not game_name:
+            raise ValueError("游戏名称不能为空")
+        if not user_name:
+            raise ValueError("账号用户名不能为空")
+        if isinstance(days, bool) or not isinstance(days, int) or days < 0:
+            raise ValueError("剩余天数必须为非负整数")
+        if len(note) > 100:
+            raise ValueError("备注长度不能超过 100")
 
-__all__ = ["MonthlyCardReminderPlugin"]
+        async with config_manager.transaction():
+            target_game = next(
+                (
+                    item
+                    for item in self.config.Games.values()
+                    if item.Info.Name == game_name
+                ),
+                None,
+            )
+            if target_game is None:
+                game_uid = self.config.Games.add(
+                    GameEntry, payload={"Info": {"Name": game_name}}
+                )
+                await self.config.Games.commit()
+                target_game = self.config.Games[game_uid]
+
+            target_card = next(
+                (
+                    item
+                    for item in target_game.Cards.values()
+                    if item.Info.User == user_name
+                ),
+                None,
+            )
+            if target_card is not None:
+                target_card.Info.Days = days
+                target_card.Info.AnchorDate = datetime.now(tz=UTC8)
+                target_card.Info.Note = note
+                await target_card.commit()
+                return target_card.uid
+
+            card_uid = target_game.Cards.add(
+                CardEntry,
+                payload={
+                    "Info": {
+                        "User": user_name,
+                        "Days": days,
+                        "Note": note,
+                    }
+                },
+            )
+            await target_game.Cards.commit()
+            return card_uid
+
+
+async def upsert_monthly_card(
+    game: str, user: str, days: int, note: str = ""
+) -> UUID:
+    """供外部插件直接导入调用的便捷入口：写入或更新月卡信息。"""
+    instance = MonthlyCardReminderPlugin._active_instance
+    if instance is None:
+        raise RuntimeError("月卡到期提醒插件尚未启用")
+    return await instance.upsert_card(game=game, user=user, days=days, note=note)
+
+
+__all__ = ["MonthlyCardReminderPlugin", "upsert_monthly_card"]

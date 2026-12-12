@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "auto-mas-monthly-card-reminder"
-version = "0.1.1"
+version = "0.1.2"
 description = "AUTO-MAS 月卡到期提醒插件：登记游戏月卡，到期前三天按全局通知渠道提醒"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.12,<3.13"

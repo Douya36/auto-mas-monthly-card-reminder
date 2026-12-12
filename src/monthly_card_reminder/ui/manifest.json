@@ -5,5 +5,5 @@
       "web": { "entry": "overview.js", "panelApi": 2, "styles": ["overview.css"] }
     }
   },
-  "bindings": [{ "surface": "settings", "page": "overview" }]
+  "bindings": [{ "surface": "tools", "page": "overview" }]
 }
