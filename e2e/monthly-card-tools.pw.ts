@@ -81,7 +81,7 @@ test.describe('@monthly-card monthly card reminder tools panel', () => {
       await modalFooterOk().click()
       await expect(panel.getByText('Arknights', { exact: true })).toBeVisible()
 
-      await panel.getByRole('button', { name: 'Add card', exact: true }).click()
+      await panel.getByRole('button', { name: 'Add account', exact: true }).click()
       await page.getByPlaceholder('User', { exact: true }).fill('Douya')
       await page.getByRole('spinbutton', { name: 'Days left' }).fill('3')
       await page.getByPlaceholder('Note', { exact: true }).fill('Main account')

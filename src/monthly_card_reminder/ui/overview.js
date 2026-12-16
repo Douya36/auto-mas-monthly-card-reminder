@@ -3,6 +3,19 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
   const { computed, defineComponent, h, onMounted, ref } = vue
 
   const STATUS_TONE = { normal: 'neutral', reminding: 'warning', expired: 'error' }
+  const UTC8_OFFSET_MS = 8 * 60 * 60 * 1000
+  const DAY_MS = 24 * 60 * 60 * 1000
+
+  function todayUtc8Iso() {
+    return new Date(Date.now() + UTC8_OFFSET_MS).toISOString().slice(0, 10)
+  }
+
+  function addDaysIso(baseIso, days) {
+    const [year, month, day] = baseIso.split('-').map(Number)
+    const shifted = new Date(Date.UTC(year, month - 1, day) + days * DAY_MS)
+    if (Number.isNaN(shifted.getTime()) || shifted.getUTCFullYear() > 9999) return ''
+    return shifted.toISOString().slice(0, 10)
+  }
 
   return defineComponent({
     name: 'MonthlyCardOverview',
@@ -28,6 +41,7 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
         user: '',
         days: 30,
         originalDays: 30,
+        originalExpireDate: '',
         note: '',
       })
 
@@ -138,6 +152,7 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
           user: '',
           days: 30,
           originalDays: 30,
+          originalExpireDate: '',
           note: '',
         }
       }
@@ -150,9 +165,19 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
           user: card.user,
           days: card.days,
           originalDays: card.days,
+          originalExpireDate: card.expireDate || '',
           note: card.note,
         }
       }
+      const previewExpireDate = computed(() => {
+        const modal = cardModal.value
+        const days = modal.days
+        if (typeof days !== 'number' || !Number.isInteger(days) || days < 0) return ''
+        if (modal.mode === 'edit' && days === modal.originalDays && modal.originalExpireDate) {
+          return modal.originalExpireDate
+        }
+        return addDaysIso(todayUtc8Iso(), days)
+      })
       async function submitCard() {
         const modal = cardModal.value
         const user = modal.user.trim()
@@ -172,13 +197,16 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
         }
         if (ok) cardModal.value.open = false
       }
+      const extendCardDays = (record, delta) => {
+        const nextDays = Math.min(365000, Math.max(0, Number(record.remaining) || 0) + delta)
+        return run('/card/update', { uid: record.uid, days: nextDays }, 'saved')
+      }
       const removeCard = card => run('/card/remove', { uid: card.uid }, 'saved')
 
       const columnsFor = game =>
         computed(() => [
           // 各游戏表格共用列宽，备注列填充剩余空间。
           { title: t('card.user'), dataIndex: 'user', key: 'user', width: '20%', ellipsis: true },
-          { title: t('card.days'), dataIndex: 'days', key: 'days', width: 90 },
           {
             title: t('card.remaining'),
             key: 'remaining',
@@ -207,10 +235,21 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
           {
             title: t('card.actions'),
             key: 'actions',
-            width: 150,
+            width: 200,
             customRender: ({ record }) =>
               h(antd.Space, { size: 4 }, {
                 default: () => [
+                  h(
+                    antd.Button,
+                    {
+                      type: 'link',
+                      size: 'small',
+                      disabled: busy.value,
+                      'aria-label': t('card.addThirtyDays'),
+                      onClick: () => void extendCardDays(record, 30),
+                    },
+                    { default: () => t('card.addThirtyDays') }
+                  ),
                   h(
                     antd.Button,
                     {
@@ -446,12 +485,16 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
                         h(ui.NumberStepper, {
                           modelValue: cardModal.value.days,
                           min: 0,
+                          max: 365000,
                           precision: 0,
                           ariaLabel: t('card.days'),
                           'onUpdate:modelValue': value => {
                             cardModal.value.days = value
                           },
                         }),
+                        previewExpireDate.value
+                          ? h('p', { class: 'mcr-expire-preview' }, t('card.expirePreview', { date: previewExpireDate.value }))
+                          : null,
                         cardModal.value.mode === 'edit'
                           ? h('p', { class: 'mcr-form-hint' }, t('card.retimeHint'))
                           : null,
